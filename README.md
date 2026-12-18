@@ -1,3 +1,49 @@
+# Asteroids Recreation
+
+A recreation of the classic arcade game Asteroids, written in Python with Pygame. Fly a ship around the screen, shoot asteroids and invaders, and try to get on the high-score table.
+
+## Features
+
+- Asteroids that break into smaller ones, with a new and larger wave each time you clear the screen
+- Large and small invaders that shoot at you; the small ones get more accurate as the waves go on
+- Hyperspace to escape danger
+- Three lives, plus an extra life every 10,000 points
+- A high-score table saved in a local SQLite database, shown across several pages
+- Sound effects and a vector-style font
+
+## Controls
+
+| Action | Keys |
+|---|---|
+| Thrust | W or Up |
+| Rotate | A / D or Left / Right |
+| Fire | Space |
+| Hyperspace | Shift |
+| Back or pause | Esc |
+
+On the high-score screen, use A / D or Left / Right to change pages.
+
+## Run it
+
+You need Python 3 and Pygame.
+
+```sh
+git clone https://github.com/liam-newberry/Asteroids-Recreation.git
+cd Asteroids-Recreation
+pip install -r requirements.txt
+python main.py
+```
+
+On macOS you may need `pip3` and `python3`. The first run creates a `scores.db` file in the project folder.
+
+## How it is built
+
+- `main.py`: the game loop and the high-score screen
+- `sprites.py`: the ship, asteroids, invaders, bullets and particles, built on an abstract `Sprite` base class
+- `helpers.py`: drawing helpers, a task scheduler, and the SQLite code that saves and loads scores
+- `settings.py`: sizes, speeds, point values, and the loaded images and sounds
+
 ## Sources
-* http://www.classicgaming.cc/classics/asteroids/sounds
-* hyperspace font
+
+- Sounds: http://www.classicgaming.cc/classics/asteroids/sounds
+- Font: Hyperspace
