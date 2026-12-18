@@ -1,5 +1,7 @@
 # Asteroids Recreation
 
+[![Tests](https://github.com/liam-newberry/Asteroids-Recreation/actions/workflows/tests.yml/badge.svg)](https://github.com/liam-newberry/Asteroids-Recreation/actions/workflows/tests.yml)
+
 A recreation of the classic arcade game Asteroids, written in Python with Pygame. Fly a ship around the screen, shoot asteroids and invaders, and try to get on the high-score table.
 
 ## Features
