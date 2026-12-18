@@ -36,6 +36,14 @@ python main.py
 
 On macOS you may need `pip3` and `python3`. The first run creates a `scores.db` file in the project folder.
 
+## Tests
+
+```sh
+python -m unittest discover tests
+```
+
+35 tests cover scoring and extra lives, asteroid splitting and waves, collisions (including hyperspace and respawn immunity), invader behaviour, the task scheduler, the SQLite high-score table and the frame limiter. They run without a window or sound.
+
 ## How it is built
 
 - `main.py`: the game loop and the high-score screen
