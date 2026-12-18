@@ -149,7 +149,7 @@ class Invader(Sprite): # sizes: large:0, small:1
     def die(self, despawn:bool=False) -> None:
         if self.alive:
             safe_remove(self, self.game.invaders)
-            self.sound_channel.stop()
+            if self.sound_channel is not None: self.sound_channel.stop()
             self.game.scheduler.push(randint(*self.difficulty_settings[1:3]),
                                      lambda: self.game.invaders.append(Invader(self.game)))
 
@@ -182,6 +182,8 @@ class Invader(Sprite): # sizes: large:0, small:1
         self.alive:bool = True
 
     def update_y_velocity(self) -> None:
+        if not self.alive: return # otherwise every dead invader keeps a task running forever
+
         if self.y_vel == 0: self.y_vel = INVADER_SPEEDS[self.size] * (1 if self.y < GAME_CENTER[1] else -1)
         else: self.y_vel = 0
 
@@ -218,8 +220,7 @@ class Player(Sprite):
         super().check_bounds(PLAYER_BOUND_BOOST)
 
     def die(self) -> None:
-        if self.thrust_sound_channel is not None: self.thrust_sound_channel.stop()
-        get_playing_sounds()
+        self.stop_thrusting()
 
         for size in PARTICLE_SIZES:
             for i in range(PARTICLE_PLAYER_DEATH_AMOUNTS[size]):
@@ -283,7 +284,6 @@ class Player(Sprite):
                                         (self, "immunity_blink", i % 2 == 0))
 
         self.game.scheduler.push(PLAYER_RESPAWN_TIME, do_spawn)
-        self.game.collisions.player_immunity(PLAYER_RESPAWN_TIME + PLAYER_IMMUNITY_TIME)
 
     def update(self) -> None:
         if self.hyperspace: return
@@ -296,6 +296,7 @@ class Player(Sprite):
         key_fire:bool =          keys_state[pg.K_SPACE]
 
         if (key_hyperspace and not self.hyperspace_cooldown):
+            self.stop_thrusting()
             self.hyperspace = True
             self.hyperspace_cooldown = True
             self.x_vel, self.y_vel = 0, 0
@@ -325,9 +326,7 @@ class Player(Sprite):
 
         else: # not key_thrust
             if self.is_thrusting:
-                self.thrust_sound_channel.stop()
-                self.thrust_visibility_counter = 0
-                self.is_thrusting = False
+                self.stop_thrusting()
                 self.rotate_image(0, IMG_PLAYER)
 
             self.x_acc = self.x_vel * PLAYER_FRICTION
@@ -347,7 +346,13 @@ class Player(Sprite):
         self.x_vel += self.x_acc
         self.y_vel += self.y_acc
 
-    def update_acceleration(self) -> tuple[float,float]:
+    def stop_thrusting(self) -> None:
+        if self.thrust_sound_channel is not None: self.thrust_sound_channel.stop()
+        self.thrust_sound_channel = None
+        self.thrust_visibility_counter = 0
+        self.is_thrusting = False
+
+    def update_acceleration(self) -> None:
         target_x_vel, target_y_vel = polar_to_cartesian(self.angle, PLAYER_MAX_SPEED)
         
         def axis_acceleration(current_vel:float, target_vel:float) -> float:

@@ -1,5 +1,5 @@
 # File created by: Liam Newberry
-AUDIO_ON:bool = False or True# del
+
 # Library imports
 import os
 import pygame as pg
@@ -19,7 +19,7 @@ def load_image(filename:str, colorkey:tuple[int,int,int] = None) -> pg.Surface:
 
 def load_sound(filename:str, volume:float=1.0) -> pg.mixer.Sound:
     sound:pg.mixer.Sound = pg.mixer.Sound(os.path.join(SOUND_FOLDER, filename))
-    sound.set_volume(volume * int(AUDIO_ON))
+    sound.set_volume(volume)
     return sound
 
 # Colors
@@ -45,8 +45,7 @@ FONT_BOLD:str =    os.path.join(FONT_FOLDER, "hyperspace_bold.ttf")
 pg.init()
 pg.display.set_mode(GAME_SIZE)
 
-IMG_ARROW_LEFT:pg.Surface =       load_image("arrow_left.png")
-IMG_ARROW_LEFT = pg.transform.scale(IMG_ARROW_LEFT, (50, 50)) # del later
+IMG_ARROW_LEFT:pg.Surface =       pg.transform.scale(load_image("arrow_left.png"), (50, 50))
 IMG_ARROW_RIGHT:pg.Surface =      pg.transform.flip(IMG_ARROW_LEFT, True, False)
 IMG_ASTEROID_LARGE1:pg.Surface =  load_image("asteroid_large1.png", BLACK)
 IMG_ASTEROID_LARGE2:pg.Surface =  load_image("asteroid_large2.png", BLACK)
@@ -97,17 +96,21 @@ PAUSE_SUBHEADER_TEXT_ARGS:tuple =           ("PRESS ESC TO RESUME", 40, GAME_CEN
 PAUSE_COUNTDOWN_INTERVAL:int =              1000
 PAUSE_COUNTDOWN_TEXT_ARGS:tuple =           (120, GAME_CENTER, "center")
 
+GAME_OVER_DELAY:int =          5000
+GAME_OVER_TEXT_ARGS:tuple =    ("GAME OVER", 120, GAME_CENTER, "center")
+
 MUSIC_INTERVAL_START:int =    1000
 MUSIC_INTERVAL_DECREASE:int = 5
 MUSIC_INTERVAL_MINIMUM:int =  200
 
 # Scores
-SCORES_PER_PAGE:int = 10
+SCORES_PER_PAGE:int =       10
+SCORES_NAME_MAX_LENGTH:int = 10
+SCORES_DEFAULT_NAME:str =   "PLAYER"
 
-SCORES_PATH:str =                "scores.db"
+SCORES_PATH:str =                os.path.join(GAME_FOLDER, "scores.db")
 SCORES_FILE_CREATE_COMMAND:str = "CREATE TABLE IF NOT EXISTS scores (name TEXT, score INTEGER NOT NULL)"
-SCORES_LOAD_COMMAND:str =        "SELECT name, score FROM scores"
-SCORES_DELETE_COMMAND:str =      "DELETE FROM scores"
+SCORES_LOAD_COMMAND:str =        "SELECT name, score FROM scores ORDER BY score DESC"
 SCORES_INSERT_COMMAND:str =      "INSERT INTO scores (name, score) VALUES (?, ?)"
 
 # Title
@@ -123,14 +126,12 @@ ASTEROID_IMAGES:tuple[tuple[pg.Surface]] =        ((IMG_ASTEROID_LARGE1, IMG_AST
                                                    (IMG_ASTEROID_SMALL1, IMG_ASTEROID_SMALL2, IMG_ASTEROID_SMALL3, IMG_ASTEROID_SMALL4))
 ASTEROID_SOUNDS:tuple[pg.mixer.Sound] =           (SND_BANG_LARGE, SND_BANG_MEDIUM, SND_BANG_SMALL)
 ASTEROID_RADIUSES:tuple[float] =                  (65, 46, 26.5)
-ASTEROID_DIAMETERS:tuple[float] =                 tuple(radius * 2 for radius in ASTEROID_RADIUSES)
 ASTEROID_BOUND_BOOSTS:tuple[int] =                ASTEROID_RADIUSES
 ASTEROID_SPEED_RANGES:tuple[tuple[float]] =       ((2,3), (3,4), (4,5))
 ASTEROID_POINT_REWARDS:tuple[int] =               (20, 50, 100)
 
 # Bullet
 BULLET_RADIUS:float =      3.5
-BULLET_DIAMETER:int =      BULLET_RADIUS * 2
 BULLET_BOUND_BOOST:int =   BULLET_RADIUS
 BULLET_SPEED:float =       15.0
 BULLET_LIFETIME:int =      750
@@ -178,5 +179,3 @@ PLAYER_IMMUNITY_BLINKS:int =       int(PLAYER_IMMUNITY_TIME / PLAYER_IMMUNITY_BL
 PLAYER_FIRE_COOLDOWN:int =         200
 PLAYER_HYPERSPACE_TIME:int =       500
 PLAYER_HYPERSPACE_COOLDOWN:int =   500
-PLAYER_DEATH_PARTICLES_LARGE:int = 4
-PLAYER_DEATH_PARTICLES_SMALL:int = 5

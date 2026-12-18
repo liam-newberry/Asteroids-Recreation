@@ -1,12 +1,14 @@
 # File created by: Liam Newberry
 
 # Library imports
+from functools import lru_cache
 import heapq
 import itertools
-from math import cos, radians, sin, sqrt
+from math import cos, hypot, radians, sin
 import pygame as pg
 from random import randint
 import sqlite3 as sql
+import time
 from typing import Callable
 # File imports
 from settings import *
@@ -26,7 +28,7 @@ class Button:
 
     def execute(self) -> None: self.button_function()
 
-    def get_hidden(self) -> None: return self.hidden
+    def get_hidden(self) -> bool: return self.hidden
 
     def hide(self) -> None: self.hidden = True
 
@@ -43,8 +45,7 @@ class Collisions:
             self.secondary_sprites:tuple[list] = secondary_sprites
 
         def check_sprite_collision(self, sprite1:object, sprite2:object) -> bool:
-            return (sqrt((abs(sprite1.x - sprite2.x) ** 2) + (abs(sprite1.y - sprite2.y) ** 2)) < 
-                    sprite1.radius + sprite2.radius)
+            return hypot(sprite1.x - sprite2.x, sprite1.y - sprite2.y) < sprite1.radius + sprite2.radius
         
         def execute_sprite_collisions(self) -> None:
             remaining_secondary:list = sum(self.secondary_sprites, []) # so a secondary_sprite.die() is not called twice on the same sprite
@@ -61,21 +62,46 @@ class Collisions:
         self.game = game
         self.collision_checks:list[Collisions.CollisionCheck] = [
             Collisions.CollisionCheck((self.game.asteroids,), (self.game.invader_bullets, self.game.invaders)),
-            Collisions.CollisionCheck((self.game.asteroids, self.game.invaders), (self.game.player_bullets,)),
-            Collisions.CollisionCheck((self.game.asteroids, self.game.invaders, self.game.invader_bullets),
-                                      ([self.game.player],))]
-        self.collision_checks_bound:int = None
+            Collisions.CollisionCheck((self.game.asteroids, self.game.invaders), (self.game.player_bullets,))]
+        self.player_check:Collisions.CollisionCheck = Collisions.CollisionCheck(
+            (self.game.asteroids, self.game.invaders, self.game.invader_bullets), ([self.game.player],))
 
     def clear(self) -> None:
         self.collision_checks.clear()
-
-    def player_immunity(self, time:int) -> None:
-        self.collision_checks_bound = -1
-        self.game.scheduler.push(time, setattr, (self, "collision_checks_bound", None))
+        self.player_check = None
 
     def update(self) -> None:
-        for collision_node in self.collision_checks[:self.collision_checks_bound]:
-            collision_node.execute_sprite_collisions()
+        for collision_check in self.collision_checks:
+            collision_check.execute_sprite_collisions()
+
+        # the player cannot be hit while respawning, blinking after a respawn, or in hyperspace
+        player = self.game.player
+        if self.player_check is not None and not (player.hyperspace or player.immunity):
+            self.player_check.execute_sprite_collisions()
+
+class FrameClock:
+    """Holds the game at a steady frame rate.
+
+    pygame's Clock.tick can oversleep by several milliseconds (about 46 FPS when asked for 60 on some
+    machines), and since everything moves a fixed amount per frame the whole game would run slow.
+    This sleeps for most of each frame and waits out the last two milliseconds, so it stays on time
+    while using almost no CPU.
+    """
+    SPIN_TIME:float = 0.002
+
+    def __init__(self) -> None:
+        self.next_frame:float = time.perf_counter()
+
+    def tick(self, fps:int) -> None:
+        step:float = 1 / fps
+        self.next_frame += step
+
+        now:float = time.perf_counter()
+        if now - self.next_frame > 3 * step: self.next_frame = now # far behind, e.g. after a pause: don't catch up
+
+        sleep_time:float = self.next_frame - now - self.SPIN_TIME
+        if sleep_time > 0: time.sleep(sleep_time)
+        while time.perf_counter() < self.next_frame: pass
 
 class Music:
     def __init__(self, scheduler) -> None:
@@ -113,7 +139,8 @@ class Resume:
 
     def events(self) -> bool:
         for event in pg.event.get():
-            if event.type == pg.QUIT: 
+            if event.type == pg.QUIT:
+                self.game.quit = True
                 self.game.playing = False
                 self.running = False
                 break
@@ -139,7 +166,7 @@ class Scheduler:
         self.counter:itertools.count[int] = itertools.count()
 
     def next_task_ready(self) -> bool:
-        return self.heap and self.heap[0][0] <= pg.time.get_ticks()
+        return bool(self.heap) and self.heap[0][0] <= pg.time.get_ticks()
 
     def pop(self) -> None:
         _, _, function, args = heapq.heappop(self.heap)
@@ -155,8 +182,6 @@ class ScoreEntry:
     def __init__(self, name:str, score:int):
         self.name:str = name
         self.score:int = score
-
-    def __ge__(self, other) -> bool: return self.score >= other.score
 
 def create_scores_db() -> None:
     connection:sql.Connection = sql.connect(SCORES_PATH)
@@ -180,24 +205,27 @@ def get_image(image:pg.Surface, coords:tuple[int], align:str="topleft") -> tuple
 
     return image, rect
 
-def get_text(text:str, size:int, coords:tuple[int], align:str="topleft", 
+@lru_cache(maxsize=None)
+def get_font(font:str, size:int) -> pg.font.Font:
+    return pg.font.Font(font, size) # loading a font reads the file, so each one is only loaded once
+
+@lru_cache(maxsize=256)
+def render_text(text:str, size:int, font:str) -> pg.Surface:
+    return get_font(font, size).render(text, True, WHITE) # the score text only changes when points are scored
+
+def get_text(text:str, size:int, coords:tuple[int], align:str="topleft",
              font:str=FONT_REGULAR) -> tuple[pg.Surface,pg.Rect]:
-    text_surface:pg.Surface = pg.font.Font(font, size).render(text, True, WHITE)
+    text_surface:pg.Surface = render_text(text, size, font)
     rect:pg.Rect = text_surface.get_rect()
     setattr(rect, align, coords)
 
     return text_surface, rect
 
 def insert_score(name:str, score:int) -> None:
-    scores:list[ScoreEntry] = load_scores()
-    scores_length:int = len(scores)
-    entry:ScoreEntry = ScoreEntry(name, score)
-    
-    i:int = 0
-    while i < scores_length and scores[i] >= entry: i += 1
-    scores.insert(i, entry)
-
-    save_scores(scores)
+    connection:sql.Connection = sql.connect(SCORES_PATH)
+    connection.execute(SCORES_INSERT_COMMAND, (name, score))
+    connection.commit()
+    connection.close()
 
 def load_scores() -> list[ScoreEntry]:
     connection:sql.Connection = sql.connect(SCORES_PATH)
@@ -220,26 +248,3 @@ def random_sign() -> int: return -1 if randint(0,1) else 1
 
 def safe_remove(item:object, item_list:list) -> None:
     if item in item_list: item_list.remove(item)
-
-def save_scores(scores:list[ScoreEntry]) -> None:
-    connection:sql.Connection = sql.connect(SCORES_PATH)
-    cursor:sql.Cursor = connection.cursor()
-
-    cursor.execute(SCORES_DELETE_COMMAND)
-    for entry in scores: cursor.execute(SCORES_INSERT_COMMAND, (entry.name, entry.score))
-
-    connection.commit()
-    connection.close()
-
-
-
-
-
-
-# del
-def get_playing_sounds():
-    for i in range(pg.mixer.get_num_channels()):
-        channel = pg.mixer.Channel(i)
-        print(channel.get_volume())
-        if channel.get_volume() == .8:
-            print(f"Thrust is playing at {i}")
